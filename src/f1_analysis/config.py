@@ -15,9 +15,14 @@ class Batch:
     year: int
     race: str
     source: str
+    telemetry: str | None = None
 
     def __post_init__(self):
         check_name(self.race)
+        if self.telemetry is not None:
+            check_name(self.telemetry)
+            if self.source != "tif1":
+                raise ValueError("Danych syntetycznych nie łączymy z telemetrią")
         if type(self.year) is not int or not 1900 <= self.year <= 2100:
             raise ValueError(f"Niepoprawny rok: {self.year}")
         if self.source not in ("synthetic", "tif1"):

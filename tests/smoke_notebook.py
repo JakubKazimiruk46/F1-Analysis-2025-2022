@@ -28,19 +28,20 @@ def main():
         outputs = root / "artifacts/demo-v1"
         summary = outputs / "summary/2025/demo/summary.json"
 
-        def execute():
+        def execute(**parameters):
             result = papermill.execute_notebook(
                 str(notebook), str(workspace / "executed.ipynb"),
-                parameters={"project_dir": str(project), "data_root": str(root)},
+                parameters={"project_dir": str(project), "data_root": str(root), **parameters},
                 cwd=str(workspace), kernel_name="python3", progress_bar=False,
             )
             logs = "".join(
                 output.get("text", "")
                 for cell in result.cells for output in cell.get("outputs", [])
             )
-            return logs, json.loads(summary.read_text(encoding="utf-8"))
+            return logs
 
-        first, report = execute()
+        first = execute()
+        report = json.loads(summary.read_text(encoding="utf-8"))
         assert "laps | wykonano" in first and "summary | wykonano" in first, first
         assert report["total_laps"] == 12
         assert report["drivers"][0] == {"DriverId": "AAA", "count": 2, "median_s": 90.351}
@@ -48,17 +49,24 @@ def main():
         manifests = {p: p.read_bytes() for p in outputs.rglob("manifest.json")}
         assert len(manifests) == 2
 
-        second, reused = execute()
+        second = execute()
+        reused = json.loads(summary.read_text(encoding="utf-8"))
         assert "laps | pominięto" in second and "summary | pominięto" in second, second
         assert reused == report and all(p.read_bytes() == data for p, data in manifests.items())
 
         config = project / "config/demo.toml"
         config.write_text(config.read_text(encoding="utf-8").replace("min_laps = 2", "min_laps = 3"),
                           encoding="utf-8")
-        third, changed = execute()
+        third = execute()
+        changed = json.loads(summary.read_text(encoding="utf-8"))
         assert "laps | pominięto" in third and "summary | wykonano" in third, third
         assert changed["drivers"][0]["median_s"] is None
-        print("OK • trzy kernele, ponowne użycie wyników i zmiana min_laps")
+        dataset = execute(config_file="config/synthetic.toml", stage="dataset")
+        assert "Podziały walidacyjne 3" in dataset, dataset
+        splits = root / "artifacts/synthetic-v1/splits/splits.json"
+        groups = json.loads(splits.read_text(encoding="utf-8"))
+        assert len(groups["folds"]) == 3 and not groups["test"]
+        print("OK • cztery kernele, wznowienie, zmiana min_laps i zbiór rozwojowy")
 
 
 if __name__ == "__main__":

@@ -16,11 +16,13 @@ source = "tif1"
 year = 2025
 race = "qatar"
 source = "tif1"
+telemetry = "qatar"
 
 [[batches]]
 year = 2025
 race = "las_vegas"
 source = "tif1"
+telemetry = "las"
 
 [stages.summary]
 min_laps = 2

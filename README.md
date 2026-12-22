@@ -42,6 +42,10 @@ python run_pipeline.py
 
 Pierwszy przebieg tworzy tabelę okrążeń i podsumowanie dwóch kierowców. Drugi powinien wypisać „pominięto” przy obu etapach. Wyniki są w `F1-Research/artifacts/demo-v1/`. [Instrukcja runnera](docs/runner.md) opisuje Colab, wybór wyścigu, pracę z lokalnymi tabelami, wznowienie po błędzie i dodawanie własnego etapu.
 
+### Zbiór rozwojowy i walidacja
+
+Uruchom `python run_pipeline.py --config config/synthetic.toml --stage dataset`, aby przetestować etykiety, cechy i podział po wyścigach na danych syntetycznych. Dla czterech lokalnych wyścigów 2025 użyj `config/pilot.toml`. [Instrukcja zbioru rozwojowego](docs/development.md) zawiera wyniki pilotażu i przykład wczytania danych do dalszej pracy.
+
 ## Zasady dla zespołu
 
 - Własne analizy wrzucaj do `raporty/<twoje-imię>/`: notebook + krótki `README.md` z wnioskami + wykresy PNG.

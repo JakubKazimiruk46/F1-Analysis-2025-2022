@@ -1,4 +1,4 @@
-"""Sekwencyjny runner. Jeden etap zapisuje jeden artefakt na partię."""
+"""Etap zapisuje jeden artefakt na partię lub na cały zbiór."""
 import hashlib
 import inspect
 import json
@@ -18,11 +18,12 @@ from .config import Batch, Config, check_name
 
 @dataclass(frozen=True)
 class Context:
-    batch: Batch
+    batch: Batch | None
     seed: int
     options: dict
     inputs: dict[str, Path]
     output: Path
+    version: str
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class Stage:
     needs: tuple[str, ...] = ()
     # Dodatkowe moduły wpływające na wynik operacji.
     helpers: tuple[Path, ...] = ()
+    extra_inputs: Callable[[Batch, Path], dict[str, Path]] | None = None
 
     def __post_init__(self):
         check_name(self.name)
@@ -80,23 +82,27 @@ def _cached(manifest: Path, output: Path, key: str) -> Result | None:
     return None
 
 
-def _execute(stage: Stage, cfg: Config, batch: Batch, root: Path,
+def _execute(stage: Stage, cfg: Config, batch: Batch | None, root: Path,
              previous: dict[str, Result], force: bool) -> Result:
-    folder = root / "artifacts" / cfg.version / stage.name / batch.key
+    folder = root / "artifacts" / cfg.version / stage.name
+    if batch is not None:
+        folder /= batch.key
     folder.mkdir(parents=True, exist_ok=True)
     manifest = folder / "manifest.json"
     output = folder / stage.filename
     started = monotonic()
     record = {
-        "stage": stage.name, "batch": batch.key,
+        "stage": stage.name, "batch": batch.key if batch else None,
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
     try:
         inputs = {name: previous[name].path for name in stage.needs}
-        if not stage.needs and (source := batch.input_file(root)) is not None:
+        if batch and not stage.needs and (source := batch.input_file(root)) is not None:
             inputs["source"] = source
+        if batch and stage.extra_inputs:
+            inputs.update(stage.extra_inputs(batch, root))
         spec = {
-            "version": cfg.version, "batch": asdict(batch), "seed": cfg.seed,
+            "version": cfg.version, "batch": asdict(batch) if batch else None, "seed": cfg.seed,
             "stage": stage.name, "options": cfg.stages.get(stage.name, {}),
             "python": platform.python_version(), "pyarrow": pyarrow.__version__,
             "code_sha256": {
@@ -118,7 +124,7 @@ def _execute(stage: Stage, cfg: Config, batch: Batch, root: Path,
         _write_manifest(manifest, record)
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             pending = Path(tmp) / stage.filename
-            ctx = Context(batch, cfg.seed, spec["options"].copy(), inputs, pending)
+            ctx = Context(batch, cfg.seed, spec["options"].copy(), inputs, pending, cfg.version)
             rows = stage.execute(ctx)
             if type(rows) is not int or rows < 0 or not pending.is_file() or not pending.stat().st_size:
                 raise ValueError(f"Brak poprawnego wyniku etapu {stage.name}")
@@ -178,3 +184,11 @@ def run(cfg: Config, root: Path, stages: tuple[Stage, ...], *,
             previous[stage.name] = _execute(stage, cfg, batch, root, previous, force)
         results[batch.key] = previous
     return results
+
+
+def run_collection(cfg: Config, root: Path, stage: Stage, inputs: dict[str, Result],
+                   *, force=False) -> Result:
+    """Zbiorczy etap dostaje wyniki wszystkich wymaganych partii jako nazwane wejścia."""
+    if set(stage.needs) != inputs.keys() or not inputs:
+        raise ValueError(f"Niekompletne wejścia etapu {stage.name}")
+    return _execute(stage, cfg, None, root, inputs, force)

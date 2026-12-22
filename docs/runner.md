@@ -16,8 +16,10 @@ Użyj Pythona 3.11+ oraz `python -m pip install -r requirements.txt` w środowis
 | Przeliczenie wybranego planu od początku | `python run_pipeline.py --stage summary --force` |
 | Jeden rzeczywisty wyścig | `python run_pipeline.py --config config/pilot.toml --batch 2025/qatar` |
 | Cztery rzeczywiste wyścigi | `python run_pipeline.py --config config/pilot.toml` |
+| Etykiety jednego wyścigu | `python run_pipeline.py --config config/pilot.toml --stage labels --batch 2025/qatar` |
+| Zbiór rozwojowy i podziały grupowe | `python run_pipeline.py --config config/pilot.toml --stage dataset` |
 
-Opcje `--batch` i `--stage` można powtarzać. Bez nich program obejmuje wszystkie partie z konfiguracji i wszystkie zarejestrowane etapy. Zależności uruchamiają się przed etapem docelowym, każda najwyżej raz na partię. Zmiana listy wybranych partii nie unieważnia wyników innych wyścigów.
+Opcje `--batch` i `--stage` można powtarzać. Domyślnie program wykonuje `laps` i `summary` dla wszystkich partii z konfiguracji. Zależności uruchamiają się przed etapem docelowym, każda najwyżej raz na partię. Zmiana listy wybranych partii nie unieważnia wyników innych wyścigów. [Etap zbiorczy dataset](development.md) wymaga pełnej konfiguracji bez `--batch`.
 
 ## Notebook w Colabie lub lokalnie
 
@@ -47,12 +49,14 @@ Pierwszeństwo ma `--root`, następnie zmienna środowiskowa `F1_ROOT`, a na ko�
 - Tryb `tif1` czyta istniejące pliki `cache/tif1/<rok>_<race>_race.parquet`. Wymagane są tabele sesji Race z czasami w sekundach. Gdy brakuje pliku, program sygnalizuje błąd. Wskaż dostępny wyścig albo uzupełnij cache osobno. Repozytorium nie zawiera rzeczywistych danych.
 - Dla pilotażu 2025 oczekiwane liczby okrążeń to Austria 1127, Azerbejdżan 968, Katar 1067 i Las Vegas 886. Pliki źródłowe pozostają bez zmian.
 
-Każdy wynik trafia do `artifacts/<version>/<etap>/<rok>/<race>/` razem z własnym `manifest.json`.
+Każdy wynik pojedynczego wyścigu trafia do `artifacts/<version>/<etap>/<rok>/<race>/` razem z własnym `manifest.json`. Wyniki zbiorcze mają osobne katalogi pod `artifacts/<version>/`.
 
 | Etap | Wejście | Wynik |
 |---|---|---|
 | `laps` | generator lub tabela źródłowa | `laps.parquet` z pełną chronologią, całkowitym LapNumber, RaceId i DriverId. Etap sprawdza sesję, wyścig, kolumny i unikalność kluczy |
 | `summary` | wynik `laps` | `summary.json` z liczbą wszystkich okrążeń i dla każdego kierowcy liczbą wybranych okrążeń oraz medianą czasu w sekundach |
+| `labels` | wynik `laps` i opcjonalne agregaty telemetrii | `labels.parquet` z pełną historią, zdarzeniami, etykietami i segmentami |
+| `dataset` | wyniki `labels` wszystkich wyścigów | `dataset/development.parquet` i `splits/splits.json` z grupami oraz liczebnościami klas |
 
 Podsumowanie uwzględnia dodatnie, skończone czasy po pierwszym okrążeniu, przy statusie dokładnie `1`, bez wjazdu i wyjazdu. Dla mniej niż `min_laps` wybranych okrążeń mediana ma wartość `null`. Filtr służy do kontroli działania. Etap nie ustala etykiet wymiany ani kwalifikacji do zbioru treningowego.
 
@@ -71,8 +75,8 @@ Runner jest sekwencyjny. Przy równoczesnej pracy nad tym samym wyścigiem używ
 ## Jak dodać własny etap
 
 1. Utwórz moduł w `src/f1_analysis/stages/`. Funkcja dostaje `Context` i zwraca liczbę wierszy. Czytaj pliki przez `ctx.inputs`, zapisuj jeden plik do `ctx.output`. Używaj `ctx.options`, `ctx.batch` i `ctx.seed`. W razie błędu zgłoś wyjątek.
-2. W `run_pipeline.py` zaimportuj funkcję i dodaj do `STAGES` np. `Stage("labels", make_labels, "labels.parquet", needs=("laps",))`. Wejście to `ctx.inputs["laps"]`. Jeśli obliczenia wykorzystują dodatkowe moduły lub pliki reguł, podaj ich ścieżki w krotce `helpers`, żeby zmiana unieważniała cache.
-3. Wpisz parametry w sekcji `[stages.labels]` w TOML. Sprawdź wartości w funkcji etapu. Dodaj test z małą partią oraz kontrolę ponownego uruchomienia. Nowy etap można wybrać z terminala i notebooka.
+2. W `run_pipeline.py` zaimportuj funkcję i dodaj do `STAGES` np. `Stage("quality", check_quality, "quality.json", needs=("laps",))`. Wejście to `ctx.inputs["laps"]`. Jeśli obliczenia wykorzystują dodatkowe moduły lub pliki reguł, podaj ich ścieżki w krotce `helpers`, żeby zmiana unieważniała cache. Dodatkowe pliki danych na wyścig zgłoś przez `extra_inputs`, tak jak w `labels`.
+3. Wpisz parametry w sekcji `[stages.quality]` w TOML. Sprawdź wartości w funkcji etapu. Dodaj test z małą partią oraz kontrolę ponownego uruchomienia. Nowy etap można wybrać z terminala i notebooka.
 
 ## Testy w czystym środowisku
 
@@ -82,4 +86,4 @@ python -m pip install -r requirements-notebook.txt
 python tests/smoke_notebook.py
 ```
 
-Test integracyjny wykonuje notebook przez Papermill w nowych kernelach Jupyter na tymczasowej kopii kodu. Sprawdza pierwszy przebieg, wykorzystanie cache i zmianę parametru wyłącznie w podsumowaniu. To lokalny odpowiednik sprawdzenia czystej sesji. Uruchomienie w usłudze Colab pozostaje do potwierdzenia.
+Test integracyjny wykonuje notebook przez Papermill w nowych kernelach Jupyter na tymczasowej kopii kodu. Sprawdza pierwszy przebieg, wykorzystanie cache, zmianę parametru wyłącznie w podsumowaniu i budowę syntetycznego zbioru rozwojowego. To lokalny odpowiednik sprawdzenia czystej sesji. Uruchomienie w usłudze Colab pozostaje do potwierdzenia.

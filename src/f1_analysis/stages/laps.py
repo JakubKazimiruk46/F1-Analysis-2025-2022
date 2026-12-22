@@ -9,7 +9,7 @@ from ..runner import Context
 
 
 def _demo(year: int, seed: int) -> pa.Table:
-    rng = random.Random(seed)
+    rng = random.Random(seed + year - 2025)
     rows = []
     for driver in ("AAA", "BBB"):
         for lap in range(1, 7):
@@ -21,6 +21,7 @@ def _demo(year: int, seed: int) -> pa.Table:
                 "LapTime": round(90 + rng.random() + 10 * (pit or out), 3),
                 "PitInTime": 275.0 if pit else None, "PitOutTime": 296.0 if out else None,
                 "TrackStatus": "4" if lap == 5 else "1",
+                "Rainfall": False,
                 "Compound": "MEDIUM", "TyreLife": lap - 3 if driver == "AAA" and lap > 3 else lap,
                 "Stint": 2 if driver == "AAA" and lap > 3 else 1,
             })
