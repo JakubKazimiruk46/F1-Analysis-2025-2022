@@ -17,7 +17,7 @@ def main():
         project.mkdir()
         for name in ("config", "src"):
             shutil.copytree(PROJECT / name, project / name, ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("run_pipeline.py", "requirements.txt"):
+        for name in ("run_pipeline.py", "requirements.txt", "requirements-ml.txt"):
             shutil.copy2(PROJECT / name, project)
         notebook = workspace / "run_pipeline.ipynb"
         shutil.copy2(PROJECT / "notebooks" / notebook.name, notebook)
@@ -28,9 +28,9 @@ def main():
         outputs = root / "artifacts/demo-v1"
         summary = outputs / "summary/2025/demo/summary.json"
 
-        def execute(**parameters):
+        def execute(source=notebook, **parameters):
             result = papermill.execute_notebook(
-                str(notebook), str(workspace / "executed.ipynb"),
+                str(source), str(workspace / "executed.ipynb"),
                 parameters={"project_dir": str(project), "data_root": str(root), **parameters},
                 cwd=str(workspace), kernel_name="python3", progress_bar=False,
             )
@@ -66,7 +66,17 @@ def main():
         splits = root / "artifacts/synthetic-v1/splits/splits.json"
         groups = json.loads(splits.read_text(encoding="utf-8"))
         assert len(groups["folds"]) == 3 and not groups["test"]
-        print("OK • cztery kernele, wznowienie, zmiana min_laps i zbiór rozwojowy")
+        trained = execute(config_file="config/synthetic.toml", stage="train")
+        assert "Model do demonstracji" in trained, trained
+        directory = root / "artifacts/synthetic-v1"
+        # Osobny kernel predykcji nie ma dostępu do zbioru uczącego.
+        shutil.move(directory / "dataset", workspace / "saved_dataset")
+        model = directory / "train/model.joblib"
+        before = model.stat().st_mtime_ns
+        demo = execute(PROJECT / "notebooks/predict.ipynb")
+        assert "Liczba prognoz 2" in demo, demo
+        assert model.stat().st_mtime_ns == before
+        print("OK • sześć kerneli, wznowienie, zbiór rozwojowy, ML i predykcja bez treningu")
 
 
 if __name__ == "__main__":

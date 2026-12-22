@@ -46,6 +46,10 @@ Pierwszy przebieg tworzy tabelę okrążeń i podsumowanie dwóch kierowców. Dr
 
 Uruchom `python run_pipeline.py --config config/synthetic.toml --stage dataset`, aby przetestować etykiety, cechy i podział po wyścigach na danych syntetycznych. Dla czterech lokalnych wyścigów 2025 użyj `config/pilot.toml`. [Instrukcja zbioru rozwojowego](docs/development.md) zawiera wyniki pilotażu i przykład wczytania danych do dalszej pracy.
 
+### Pierwsze modele i prognoza
+
+Zainstaluj `python -m pip install -r requirements-ml.txt` i wykonaj `python run_pipeline.py --config config/synthetic.toml --stage train`. Otwórz [notebook predykcji](notebooks/predict.ipynb) w tym samym środowisku. [Instrukcja ML](docs/ml.md) opisuje też porównanie modeli na czterech wyścigach i problem z alarmami w Las Vegas.
+
 ## Zasady dla zespołu
 
 - Własne analizy wrzucaj do `raporty/<twoje-imię>/`: notebook + krótki `README.md` z wnioskami + wykresy PNG.

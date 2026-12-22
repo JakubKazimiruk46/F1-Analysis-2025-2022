@@ -6,6 +6,7 @@ import platform
 import tempfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from importlib.metadata import version
 from pathlib import Path
 from time import monotonic
 from typing import Callable
@@ -35,6 +36,7 @@ class Stage:
     # Dodatkowe moduły wpływające na wynik operacji.
     helpers: tuple[Path, ...] = ()
     extra_inputs: Callable[[Batch, Path], dict[str, Path]] | None = None
+    packages: tuple[str, ...] = ()
 
     def __post_init__(self):
         check_name(self.name)
@@ -117,6 +119,8 @@ def _execute(stage: Stage, cfg: Config, batch: Batch | None, root: Path,
             "upstream": {name: previous[name].fingerprint for name in stage.needs},
             "filename": stage.filename,
         }
+        if stage.packages:
+            spec["packages"] = {name: version(name) for name in stage.packages}
         key = fingerprint(spec)
         if not force and (cached := _cached(manifest, output, key)):
             return cached
